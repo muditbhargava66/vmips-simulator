@@ -1530,7 +1530,7 @@ impl Simulator {
                 }
             },
             ExecutionMode::OutOfOrder(processor) => {
-                result.push_str("\n");
+                result.push('\n');
                 result.push_str(&processor.dump_state());
             },
         }

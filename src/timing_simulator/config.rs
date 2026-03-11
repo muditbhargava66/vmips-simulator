@@ -1,24 +1,3 @@
-// Copyright (c) 2024 Mudit Bhargava
-//
-// Permission is hereby granted, free of charge, to any person obtaining a copy
-// of this software and associated documentation files (the "Software"), to deal
-// in the Software without restriction, including without limitation the rights
-// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-// copies of the Software, and to permit persons to whom the Software is
-// furnished to do so, subject to the following conditions:
-//
-// The above copyright notice and this permission notice shall be included in all
-// copies or substantial portions of the Software.
-//
-// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-// SOFTWARE.
-//
-
 // config.rs
 //
 // This file contains the configuration structs for the timing simulator.
@@ -61,6 +40,12 @@ impl CacheConfig {
             prefetch_enabled: false,
             prefetch_strategy: PrefetchStrategy::NextNBlocks(1),
         }
+    }
+}
+
+impl Default for CacheConfig {
+    fn default() -> Self {
+        Self::new(32768, 4, 64)
     }
 }
 
@@ -149,6 +134,12 @@ impl PipelineConfig {
     }
 }
 
+impl Default for PipelineConfig {
+    fn default() -> Self {
+        Self::new(5)
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum BranchPredictorType {
     Static,      // Always predict taken or not taken
@@ -174,6 +165,12 @@ pub struct TomasuloConfig {
     pub commit_width: usize,
     /// Issue width (instructions issued per cycle)
     pub issue_width: usize,
+}
+
+impl Default for TomasuloConfig {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl TomasuloConfig {

@@ -1,33 +1,24 @@
-// Copyright (c) 2024 Mudit Bhargava
-//
-// Permission is hereby granted, free of charge, to any person obtaining a copy
-// of this software and associated documentation files (the "Software"), to deal
-// in the Software without restriction, including without limitation the rights
-// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-// copies of the Software, and to permit persons to whom the Software is
-// furnished to do so, subject to the following conditions:
-//
-// The above copyright notice and this permission notice shall be included in all
-// copies or substantial portions of the Software.
-//
-// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-// SOFTWARE.
-//
-
 // mod.rs
 //
 // This file is the module declaration for the functional_simulator module.
 // It re-exports the instructions, memory, registers, and simulator modules.
 
+pub mod advanced_stack_manager;
+pub mod complex_branching_handler;
+pub mod data_structure_handler;
+pub mod dynamic_array_manager;
+pub mod function_call_handler;
 pub mod instructions;
 pub mod loop_detector;
+pub mod math_operation_optimizer;
 pub mod memory;
+pub mod memory_pattern_optimizer;
+pub mod nested_loop_manager;
 pub mod pc_manager;
+pub mod pointer_arithmetic_engine;
+pub mod recursion_manager;
 pub mod register_allocator;
 pub mod registers;
+pub mod search_pattern_analyzer;
 pub mod simulator;
+pub mod sorting_pattern_detector;

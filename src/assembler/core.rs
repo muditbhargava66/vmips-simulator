@@ -693,7 +693,7 @@ impl Assembler {
                                 }
 
                                 if let Token::Immediate(value) = tokens[i] {
-                                    if value < -32768 || value > 65535 {
+                                    if !(-32768..=65535).contains(&value) {
                                         return Err(AssemblerError::Range(
                                             format!("Halfword value out of range: {}", value),
                                             self.current_line,
@@ -795,7 +795,7 @@ impl Assembler {
                         }
 
                         if let Token::Immediate(align) = tokens[1] {
-                            if align < 0 || align > 31 {
+                            if !(0..=31).contains(&align) {
                                 return Err(AssemblerError::Range(
                                     "Alignment must be between 0 and 31".to_string(),
                                     self.current_line,
@@ -957,7 +957,7 @@ impl Assembler {
                                     chars.next();
 
                                     while let Some(&c) = chars.peek() {
-                                        if c.is_digit(16) {
+                                        if c.is_ascii_hexdigit() {
                                             num_str.push(c);
                                             chars.next();
                                         } else {
@@ -1032,7 +1032,7 @@ impl Assembler {
                     } else {
                         // Decimal number
                         while let Some(&c) = chars.peek() {
-                            if c.is_digit(10) {
+                            if c.is_ascii_digit() {
                                 num_str.push(c);
                                 chars.next();
                             } else {
@@ -1096,7 +1096,7 @@ impl Assembler {
 
                                         for _ in 0..2 {
                                             if let Some(&c) = chars.peek() {
-                                                if c.is_digit(16) {
+                                                if c.is_ascii_hexdigit() {
                                                     hex.push(c);
                                                     chars.next();
                                                 } else {
@@ -1365,7 +1365,7 @@ impl Assembler {
         match (&operands[0], &operands[2], &operands[4]) {
             (Token::Register(rd), Token::Register(rs), Token::Register(rt)) => {
                 // opcode (6 bits) | rs (5 bits) | rt (5 bits) | rd (5 bits) | shamt (5 bits) | funct (6 bits)
-                Ok((opcode << 26) | (*rs << 21) | (*rt << 16) | (*rd << 11) | (0 << 6) | funct)
+                Ok(((opcode << 26) | (*rs << 21) | (*rt << 16) | (*rd << 11)) | funct)
             },
             _ => Err(AssemblerError::Syntax(
                 "Invalid operands for R-type instruction".to_string(),
@@ -1398,12 +1398,7 @@ impl Assembler {
                 }
 
                 // opcode (6 bits) | rs (5 bits) | rt (5 bits) | rd (5 bits) | shamt (5 bits) | funct (6 bits)
-                Ok((opcode << 26)
-                    | (0 << 21)
-                    | (*rt << 16)
-                    | (*rd << 11)
-                    | ((*shamt as u32) << 6)
-                    | funct)
+                Ok((opcode << 26) | (*rt << 16) | (*rd << 11) | ((*shamt as u32) << 6) | funct)
             },
             _ => Err(AssemblerError::Syntax(
                 "Invalid operands for shift instruction".to_string(),
@@ -1424,7 +1419,7 @@ impl Assembler {
         match &operands[0] {
             Token::Register(rs) => {
                 // opcode (6 bits) | rs (5 bits) | 0 (15 bits) | funct (6 bits)
-                Ok((0 << 26) | (*rs << 21) | (0 << 6) | 0x08)
+                Ok((*rs << 21) | 0x08)
             },
             _ => Err(AssemblerError::Syntax(
                 "Invalid operand for JR instruction".to_string(),
@@ -1435,7 +1430,7 @@ impl Assembler {
 
     // Assemble jump and link register (jalr)
     fn assemble_jalr(&self, operands: &[Token]) -> Result<u32, AssemblerError> {
-        if operands.len() < 1 {
+        if operands.is_empty() {
             return Err(AssemblerError::Syntax(
                 "JALR instruction requires at least one register".to_string(),
                 self.current_line,
@@ -1447,7 +1442,7 @@ impl Assembler {
             match &operands[0] {
                 Token::Register(rs) => {
                     // opcode (6 bits) | rs (5 bits) | 0 (5 bits) | rd (5 bits) | 0 (5 bits) | funct (6 bits)
-                    Ok((0 << 26) | (*rs << 21) | (0 << 16) | (31 << 11) | (0 << 6) | 0x09)
+                    Ok(((*rs << 21) | (31 << 11)) | 0x09)
                 },
                 _ => Err(AssemblerError::Syntax(
                     "Invalid operand for JALR instruction".to_string(),
@@ -1459,7 +1454,7 @@ impl Assembler {
             match (&operands[0], &operands[2]) {
                 (Token::Register(rd), Token::Register(rs)) => {
                     // opcode (6 bits) | rs (5 bits) | 0 (5 bits) | rd (5 bits) | 0 (5 bits) | funct (6 bits)
-                    Ok((0 << 26) | (*rs << 21) | (0 << 16) | (*rd << 11) | (0 << 6) | 0x09)
+                    Ok(((*rs << 21) | (*rd << 11)) | 0x09)
                 },
                 _ => Err(AssemblerError::Syntax(
                     "Invalid operands for JALR instruction".to_string(),
@@ -1502,7 +1497,7 @@ impl Assembler {
                     // Calculate offset for PC-relative addressing
                     let offset = (addr as i32 - (self.current_address as i32 + 4)) / 4;
 
-                    if offset < -32768 || offset > 32767 {
+                    if !(-32768..=32767).contains(&offset) {
                         return Err(AssemblerError::Range(
                             format!("Symbol offset out of range: {}", offset),
                             self.current_line,
@@ -1544,7 +1539,7 @@ impl Assembler {
                 }
 
                 // opcode (6 bits) | 0 (5 bits) | rt (5 bits) | immediate (16 bits)
-                Ok((0x0F << 26) | (0 << 21) | (*rt << 16) | (*imm as u32 & 0xFFFF))
+                Ok((0x0F << 26) | (*rt << 16) | (*imm as u32 & 0xFFFF))
             },
             _ => Err(AssemblerError::Syntax(
                 "Invalid operands for LUI instruction".to_string(),
@@ -1644,7 +1639,7 @@ impl Assembler {
                     // Calculate offset for PC-relative addressing
                     let offset = (addr as i32 - (self.current_address as i32 + 4)) / 4;
 
-                    if offset < -32768 || offset > 32767 {
+                    if !(-32768..=32767).contains(&offset) {
                         return Err(AssemblerError::Range(
                             format!("Branch target out of range: {}", offset),
                             self.current_line,
@@ -1694,7 +1689,7 @@ impl Assembler {
                     // Calculate offset for PC-relative addressing
                     let offset = (addr as i32 - (self.current_address as i32 + 4)) / 4;
 
-                    if offset < -32768 || offset > 32767 {
+                    if !(-32768..=32767).contains(&offset) {
                         return Err(AssemblerError::Range(
                             format!("Branch target out of range: {}", offset),
                             self.current_line,
@@ -1702,7 +1697,7 @@ impl Assembler {
                     }
 
                     // opcode (6 bits) | rs (5 bits) | rt (5 bits) | offset (16 bits)
-                    Ok((opcode << 26) | (*rs << 21) | (0 << 16) | (offset as u32 & 0xFFFF))
+                    Ok(((opcode << 26) | (*rs << 21)) | (offset as u32 & 0xFFFF))
                 } else {
                     Err(AssemblerError::Symbol(
                         format!("Undefined symbol: {}", symbol),
@@ -1719,7 +1714,7 @@ impl Assembler {
                 }
 
                 // opcode (6 bits) | rs (5 bits) | rt (5 bits) | offset (16 bits)
-                Ok((opcode << 26) | (*rs << 21) | (0 << 16) | (*offset as u32 & 0xFFFF))
+                Ok(((opcode << 26) | (*rs << 21)) | (*offset as u32 & 0xFFFF))
             },
             _ => Err(AssemblerError::Syntax(
                 "Invalid operands for branch instruction".to_string(),
@@ -1749,7 +1744,7 @@ impl Assembler {
                     // Calculate offset for PC-relative addressing
                     let offset = (addr as i32 - (self.current_address as i32 + 4)) / 4;
 
-                    if offset < -32768 || offset > 32767 {
+                    if !(-32768..=32767).contains(&offset) {
                         return Err(AssemblerError::Range(
                             format!("Branch target out of range: {}", offset),
                             self.current_line,
@@ -1849,7 +1844,7 @@ impl Assembler {
         match (&operands[0], &operands[2]) {
             (Token::Register(rs), Token::Register(rt)) => {
                 // opcode (6 bits) | rs (5 bits) | rt (5 bits) | 0 (10 bits) | funct (6 bits)
-                Ok((opcode << 26) | (*rs << 21) | (*rt << 16) | (0 << 6) | funct)
+                Ok(((opcode << 26) | (*rs << 21) | (*rt << 16)) | funct)
             },
             _ => Err(AssemblerError::Syntax(
                 "Invalid operands for MULT/DIV instruction".to_string(),
@@ -1875,7 +1870,7 @@ impl Assembler {
         match &operands[0] {
             Token::Register(rd) => {
                 // opcode (6 bits) | 0 (10 bits) | rd (5 bits) | 0 (5 bits) | funct (6 bits)
-                Ok((opcode << 26) | (0 << 21) | (0 << 16) | (*rd << 11) | (0 << 6) | funct)
+                Ok(((opcode << 26) | (*rd << 11)) | funct)
             },
             _ => Err(AssemblerError::Syntax(
                 "Invalid operand for MFHI/MFLO instruction".to_string(),
@@ -1901,7 +1896,7 @@ impl Assembler {
         match &operands[0] {
             Token::Register(rs) => {
                 // opcode (6 bits) | rs (5 bits) | 0 (15 bits) | funct (6 bits)
-                Ok((opcode << 26) | (*rs << 21) | (0 << 6) | funct)
+                Ok(((opcode << 26) | (*rs << 21)) | funct)
             },
             _ => Err(AssemblerError::Syntax(
                 "Invalid operand for MTHI/MTLO instruction".to_string(),
@@ -1936,7 +1931,7 @@ impl Assembler {
         };
 
         // opcode (6 bits) | code (20 bits) | funct (6 bits)
-        Ok((0 << 26) | (code << 6) | 0x0D)
+        Ok((code << 6) | 0x0D)
     }
 
     // Assemble move pseudo-instruction (move $rd, $rs)
@@ -1975,7 +1970,7 @@ impl Assembler {
                 if *imm >= -32768 && *imm <= 32767 {
                     // Small immediate, use "addi $rt, $zero, imm"
                     // opcode (6 bits) | zero (5 bits) | rt (5 bits) | immediate (16 bits)
-                    Ok((0x08 << 26) | (0 << 21) | (*rt << 16) | (*imm as u32 & 0xFFFF))
+                    Ok((0x08 << 26) | (*rt << 16) | (*imm as u32 & 0xFFFF))
                 } else {
                     // Large immediate, split into two instructions
                     // This case is tricky since we can't return two instructions
@@ -1984,7 +1979,7 @@ impl Assembler {
 
                     // First instruction: "lui $rt, upper"
                     // opcode (6 bits) | 0 (5 bits) | rt (5 bits) | upper (16 bits)
-                    let lui = (0x0F << 26) | (0 << 21) | (*rt << 16) | (upper as u32 & 0xFFFF);
+                    let lui = (0x0F << 26) | (*rt << 16) | (upper as u32 & 0xFFFF);
 
                     // Warn about truncated expansion
                     println!(
@@ -2019,7 +2014,7 @@ impl Assembler {
 
                     // First instruction: "lui $rt, upper"
                     // opcode (6 bits) | 0 (5 bits) | rt (5 bits) | upper (16 bits)
-                    let lui = (0x0F << 26) | (0 << 21) | (*rt << 16) | (upper as u32);
+                    let lui = (0x0F << 26) | (*rt << 16) | upper;
 
                     // Warn about truncated expansion
                     println!(
@@ -2058,7 +2053,7 @@ impl Assembler {
                     // Calculate offset for PC-relative addressing
                     let offset = (addr as i32 - (self.current_address as i32 + 4)) / 4;
 
-                    if offset < -32768 || offset > 32767 {
+                    if !(-32768..=32767).contains(&offset) {
                         return Err(AssemblerError::Range(
                             format!("Branch target out of range: {}", offset),
                             self.current_line,
@@ -2067,7 +2062,7 @@ impl Assembler {
 
                     // Translate to "beq $zero, $zero, offset"
                     // opcode (6 bits) | zero (5 bits) | zero (5 bits) | offset (16 bits)
-                    Ok((0x04 << 26) | (0 << 21) | (0 << 16) | (offset as u32 & 0xFFFF))
+                    Ok((0x04 << 26) | (offset as u32 & 0xFFFF))
                 } else {
                     Err(AssemblerError::Symbol(
                         format!("Undefined symbol: {}", symbol),
@@ -2127,7 +2122,7 @@ impl Assembler {
         match (&operands[0], &operands[2]) {
             (Token::FpRegister(fd), Token::FpRegister(fs)) => {
                 // opcode (6 bits) | fmt (5 bits) | 0 (5 bits) | fs (5 bits) | fd (5 bits) | funct (6 bits)
-                Ok((opcode << 26) | (fmt << 21) | (0 << 16) | (*fs << 11) | (*fd << 6) | funct)
+                Ok(((opcode << 26) | (fmt << 21)) | (*fs << 11) | (*fd << 6) | funct)
             },
             _ => Err(AssemblerError::Syntax(
                 "Invalid operands for FP R-type instruction".to_string(),
@@ -2221,7 +2216,7 @@ impl Assembler {
                     // Calculate offset for PC-relative addressing
                     let offset = (addr as i32 - (self.current_address as i32 + 4)) / 4;
 
-                    if offset < -32768 || offset > 32767 {
+                    if !(-32768..=32767).contains(&offset) {
                         return Err(AssemblerError::Range(
                             format!("Branch target out of range: {}", offset),
                             self.current_line,

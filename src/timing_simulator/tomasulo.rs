@@ -235,6 +235,12 @@ pub struct RegisterAliasTable {
     pub mapping: HashMap<u32, usize>, // Maps physical register -> ROB entry
 }
 
+impl Default for RegisterAliasTable {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl RegisterAliasTable {
     pub fn new() -> Self {
         Self {
@@ -263,6 +269,12 @@ impl RegisterAliasTable {
 #[derive(Debug, Clone)]
 pub struct CommonDataBus {
     pub data: Option<(usize, u32)>, // (producing_rs, value)
+}
+
+impl Default for CommonDataBus {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl CommonDataBus {
@@ -912,33 +924,25 @@ pub struct TomasuloStats {
 
 impl fmt::Display for TomasuloStats {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        write!(f, "Tomasulo's Algorithm Statistics:\n")?;
-        write!(f, "  Cycles: {}\n", self.cycles)?;
-        write!(f, "  Instructions Issued: {}\n", self.instructions_issued)?;
-        write!(
+        writeln!(f, "Tomasulo's Algorithm Statistics:")?;
+        writeln!(f, "  Cycles: {}", self.cycles)?;
+        writeln!(f, "  Instructions Issued: {}", self.instructions_issued)?;
+        writeln!(f, "  Instructions Executed: {}", self.instructions_executed)?;
+        writeln!(
             f,
-            "  Instructions Executed: {}\n",
-            self.instructions_executed
-        )?;
-        write!(
-            f,
-            "  Instructions Committed: {}\n",
+            "  Instructions Committed: {}",
             self.instructions_committed
         )?;
-        write!(f, "  Instructions Per Cycle (IPC): {:.2}\n", self.ipc)?;
-        write!(
+        writeln!(f, "  Instructions Per Cycle (IPC): {:.2}", self.ipc)?;
+        writeln!(f, "  Branch Mispredictions: {}", self.branch_mispredictions)?;
+        writeln!(
             f,
-            "  Branch Mispredictions: {}\n",
-            self.branch_mispredictions
-        )?;
-        write!(
-            f,
-            "  Reservation Station Utilization: {:.2}%\n",
+            "  Reservation Station Utilization: {:.2}%",
             self.reservation_station_utilization * 100.0
         )?;
-        write!(
+        writeln!(
             f,
-            "  Reorder Buffer Utilization: {:.2}%\n",
+            "  Reorder Buffer Utilization: {:.2}%",
             self.rob_utilization * 100.0
         )
     }

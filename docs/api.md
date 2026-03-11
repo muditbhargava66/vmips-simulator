@@ -1,16 +1,21 @@
 # VMIPS Rust API Documentation
 
-This document provides comprehensive API documentation for the VMIPS Rust simulator library.
+This document provides comprehensive API documentation for the VMIPS Rust simulator library, including the new v0.3.0 REST API and WebSocket interfaces.
 
 ## Table of Contents
 
 1. [Core Modules](#core-modules)
 2. [Functional Simulator](#functional-simulator)
 3. [Timing Simulator](#timing-simulator)
-4. [Memory System](#memory-system)
-5. [Instruction Set](#instruction-set)
-6. [Utilities](#utilities)
-7. [Examples](#examples)
+4. [Interactive Debugger API](#interactive-debugger-api) ✨ **New in v0.3.0**
+5. [Visualization API](#visualization-api) ✨ **New in v0.3.0**
+6. [REST API](#rest-api) ✨ **New in v0.3.0**
+7. [WebSocket API](#websocket-api) ✨ **New in v0.3.0**
+8. [Multi-Core API](#multi-core-api) ✨ **New in v0.3.0**
+9. [Memory System](#memory-system)
+10. [Instruction Set](#instruction-set)
+11. [Utilities](#utilities)
+12. [Examples](#examples)
 
 ## Core Modules
 
@@ -130,6 +135,493 @@ use vmips_rust::timing_simulator::simulator::ExecutionMode;
 // - OutOfOrder: Tomasulo-based out-of-order execution
 
 // Mode is configured automatically based on pipeline configuration
+```
+
+## Interactive Debugger API ✨ **New in v0.3.0**
+
+The interactive debugger provides comprehensive debugging capabilities with a programmatic interface.
+
+### Creating a Debugger
+
+```rust
+use vmips_rust::debugger::InteractiveDebugger;
+
+let mut debugger = InteractiveDebugger::new();
+debugger.start_session()?;
+```
+
+### Breakpoint Management
+
+```rust
+use vmips_rust::debugger::commands::DebugCommand;
+
+// Set unconditional breakpoint
+let cmd = DebugCommand::SetBreakpoint { address: 0x1000 };
+let result = debugger.execute_command(cmd);
+
+// Set conditional breakpoint
+let cmd = DebugCommand::SetConditionalBreakpoint {
+    condition: "$t0 == 42".to_string(),
+    address: Some(0x1004),
+};
+let result = debugger.execute_command(cmd);
+
+// Remove breakpoint
+let cmd = DebugCommand::RemoveBreakpoint { address: 0x1000 };
+let result = debugger.execute_command(cmd);
+```
+
+### Step Control
+
+```rust
+// Single step
+let cmd = DebugCommand::Step { count: Some(1) };
+debugger.execute_command(cmd);
+
+// Step over function calls
+let cmd = DebugCommand::StepOver;
+debugger.execute_command(cmd);
+
+// Continue execution
+let cmd = DebugCommand::Continue;
+debugger.execute_command(cmd);
+```
+
+### State Inspection
+
+```rust
+// Inspect all registers
+let cmd = DebugCommand::InspectRegisters;
+let result = debugger.execute_command(cmd);
+
+// Inspect specific register
+let cmd = DebugCommand::InspectRegister { 
+    register: "$t0".to_string() 
+};
+let result = debugger.execute_command(cmd);
+
+// Inspect memory
+let cmd = DebugCommand::InspectMemory { 
+    address: 0x1000, 
+    length: Some(64) 
+};
+let result = debugger.execute_command(cmd);
+```
+
+## Visualization API ✨ **New in v0.3.0**
+
+The visualization engine provides programmatic control over real-time visualizations.
+
+### Creating Visualization Engine
+
+```rust
+use vmips_rust::visualization::{VisualizationEngine, VisualizationView};
+
+let mut engine = VisualizationEngine::new();
+
+// Add visualization views
+engine.add_view("pipeline".to_string(), VisualizationView::Pipeline);
+engine.add_view("cache".to_string(), VisualizationView::Cache);
+engine.add_view("performance".to_string(), VisualizationView::Performance);
+```
+
+### Pipeline Visualization
+
+```rust
+use vmips_rust::visualization::{PipelineViewer, ViewingMode};
+
+let mut viewer = PipelineViewer::new();
+viewer.set_viewing_mode(ViewingMode::Horizontal);
+viewer.enable_real_time_updates(true);
+
+// Render pipeline state
+let output = viewer.render(&simulator_state)?;
+let svg_content = String::from_utf8(output.content)?;
+```
+
+### Cache Visualization
+
+```rust
+use vmips_rust::visualization::{CacheViewer, CacheVisualizationMode};
+
+let mut cache_viewer = CacheViewer::new();
+cache_viewer.set_visualization_mode(CacheVisualizationMode::ThreeDimensional);
+cache_viewer.enable_heat_map(true);
+
+let output = cache_viewer.render(&cache_state)?;
+```
+
+### Export Capabilities
+
+```rust
+use vmips_rust::visualization::ExportFormat;
+
+// Export as SVG
+let svg_data = engine.export_visualization("pipeline", ExportFormat::SVG)?;
+
+// Export as JSON data
+let json_data = engine.export_visualization("performance", ExportFormat::JSON)?;
+
+// Export as PNG (requires additional dependencies)
+let png_data = engine.export_visualization("cache", ExportFormat::PNG)?;
+```
+
+## REST API ✨ **New in v0.3.0**
+
+The REST API provides HTTP endpoints for remote simulator control.
+
+### Starting the Web Server
+
+```bash
+# Start server on port 8080
+cargo run --features web --bin vmips_rust web --port 8080
+```
+
+### API Endpoints
+
+#### Simulator Control
+
+**Start Simulation**
+```http
+POST /api/v1/simulator/start
+Content-Type: application/json
+
+{
+  "program": "base64_encoded_binary",
+  "memory_size": 65536,
+  "simulator_type": "timing"
+}
+```
+
+**Step Execution**
+```http
+POST /api/v1/simulator/step
+Content-Type: application/json
+
+{
+  "steps": 1
+}
+```
+
+**Get Simulator State**
+```http
+GET /api/v1/simulator/state
+```
+
+Response:
+```json
+{
+  "pc": 4096,
+  "registers": {
+    "$t0": 42,
+    "$t1": 84
+  },
+  "cycle_count": 156,
+  "status": "running"
+}
+```
+
+#### Debugger Control
+
+**Set Breakpoint**
+```http
+POST /api/v1/debugger/breakpoints
+Content-Type: application/json
+
+{
+  "address": "0x1000",
+  "condition": null
+}
+```
+
+**List Breakpoints**
+```http
+GET /api/v1/debugger/breakpoints
+```
+
+**Continue Execution**
+```http
+POST /api/v1/debugger/continue
+```
+
+#### Visualization Control
+
+**Get Available Views**
+```http
+GET /api/v1/visualization/views
+```
+
+**Configure Visualization**
+```http
+POST /api/v1/visualization/config
+Content-Type: application/json
+
+{
+  "color_scheme": "Dark",
+  "update_frequency": "HighFrequency",
+  "animation": {
+    "enabled": true,
+    "duration_ms": 250
+  }
+}
+```
+
+**Export Visualization**
+```http
+GET /api/v1/visualization/export/{view_type}/{format}
+```
+
+Example:
+```http
+GET /api/v1/visualization/export/pipeline/svg
+```
+
+#### Multi-Core Control
+
+**Create Multi-Core Simulation**
+```http
+POST /api/v1/multicore/create
+Content-Type: application/json
+
+{
+  "num_cores": 4,
+  "memory_size": 1048576,
+  "coherence_protocol": "MESI"
+}
+```
+
+**Get Core States**
+```http
+GET /api/v1/multicore/cores/state
+```
+
+### Error Responses
+
+All endpoints return consistent error responses:
+
+```json
+{
+  "error": "InvalidRequest",
+  "message": "Detailed error description",
+  "code": 400
+}
+```
+
+## WebSocket API ✨ **New in v0.3.0**
+
+Real-time communication via WebSocket for live updates and interactive control.
+
+### Connecting to WebSocket
+
+```javascript
+const ws = new WebSocket('ws://localhost:8080/ws');
+
+ws.onopen = function(event) {
+    console.log('Connected to VMIPS simulator');
+};
+
+ws.onmessage = function(event) {
+    const message = JSON.parse(event.data);
+    handleMessage(message);
+};
+```
+
+### Message Types
+
+#### Subscription Management
+
+**Subscribe to Events**
+```json
+{
+  "type": "subscribe",
+  "events": ["state_update", "breakpoint_hit", "visualization_update"]
+}
+```
+
+**Unsubscribe from Events**
+```json
+{
+  "type": "unsubscribe",
+  "events": ["state_update"]
+}
+```
+
+#### Simulator Control
+
+**Start Simulation**
+```json
+{
+  "type": "simulator_command",
+  "command": "start",
+  "params": {
+    "program": "base64_encoded_binary",
+    "memory_size": 65536
+  }
+}
+```
+
+**Step Execution**
+```json
+{
+  "type": "simulator_command",
+  "command": "step",
+  "params": {
+    "count": 1
+  }
+}
+```
+
+#### Debugger Commands
+
+**Set Breakpoint**
+```json
+{
+  "type": "debugger_command",
+  "command": "set_breakpoint",
+  "params": {
+    "address": "0x1000"
+  }
+}
+```
+
+#### Real-time Updates
+
+**State Update Event**
+```json
+{
+  "type": "state_update",
+  "data": {
+    "pc": 4100,
+    "registers": {"$t0": 42},
+    "cycle": 157,
+    "timestamp": "2024-01-15T10:30:45Z"
+  }
+}
+```
+
+**Breakpoint Hit Event**
+```json
+{
+  "type": "breakpoint_hit",
+  "data": {
+    "address": "0x1000",
+    "pc": 4096,
+    "instruction": "0x20010001",
+    "hit_count": 1
+  }
+}
+```
+
+**Visualization Update Event**
+```json
+{
+  "type": "visualization_update",
+  "data": {
+    "view_type": "pipeline",
+    "content_type": "image/svg+xml",
+    "content": "base64_encoded_svg",
+    "timestamp": "2024-01-15T10:30:45Z"
+  }
+}
+```
+
+### Error Handling
+
+```json
+{
+  "type": "error",
+  "error_code": "INVALID_COMMAND",
+  "message": "Unknown command: invalid_cmd",
+  "request_id": "req_123"
+}
+```
+
+## Multi-Core API ✨ **New in v0.3.0**
+
+Programmatic interface for multi-core processor simulation.
+
+### Creating Multi-Core Manager
+
+```rust
+use vmips_rust::multicore::{MultiCoreManager, MultiCoreConfig, CoreConfig};
+
+// Configure multi-core system
+let config = MultiCoreConfig {
+    num_cores: 4,
+    memory_size: 1048576, // 1MB shared memory
+    interconnect_config: Default::default(),
+    coherence_protocol: CoherenceProtocol::MESI,
+    core_configs: vec![
+        CoreConfig {
+            core_id: 0,
+            frequency_mhz: 1000,
+            l1_cache_size: 32768,
+            out_of_order: false,
+        },
+        // ... more cores
+    ],
+};
+
+let mut manager = MultiCoreManager::new(config)?;
+```
+
+### Core Management
+
+```rust
+// Start simulation on all cores
+manager.start_simulation()?;
+
+// Execute cycles
+for cycle in 0..1000 {
+    manager.execute_cycle()?;
+}
+
+// Get core states
+let states = manager.get_cores_state();
+for (core_id, state) in states {
+    println!("Core {}: {:?}", core_id, state);
+}
+```
+
+### Inter-Core Communication
+
+```rust
+use vmips_rust::multicore::interconnect::MessageType;
+
+// Send message between cores
+manager.send_inter_core_message(
+    0, // from core
+    1, // to core
+    MessageType::DataRequest,
+    vec![0x42, 0x43, 0x44, 0x45], // data
+)?;
+```
+
+### Memory Coherence
+
+```rust
+// The memory coherence is handled automatically,
+// but you can access coherence statistics
+let stats = manager.get_statistics();
+println!("Cache coherence misses: {}", stats.coherence_misses);
+println!("Inter-core messages: {}", stats.inter_core_messages);
+```
+
+### Performance Analysis
+
+```rust
+// Get comprehensive multi-core statistics
+let result = manager.stop_simulation()?;
+
+println!("Total simulation time: {:?}", result.duration);
+println!("Total cycles: {}", result.stats.total_cycles);
+println!("Instructions executed: {}", result.stats.total_instructions);
+println!("Average IPC: {:.2}", result.stats.aggregate_ipc);
+
+// Per-core metrics
+for (core_id, metrics) in result.per_core_metrics {
+    println!("Core {} IPC: {:.2}", core_id, metrics.ipc);
+}
 ```
 
 ## Memory System
@@ -401,4 +893,24 @@ std::thread::spawn(move || {
 
 ## Version Compatibility
 
-This API documentation is for VMIPS Rust v0.2.0. Breaking changes between versions will be documented in the CHANGELOG.md file.
+This API documentation is for VMIPS Rust v0.3.0. 
+
+### New in v0.3.0
+- Interactive Debugger API with comprehensive debugging capabilities
+- Advanced Visualization API with real-time rendering and export
+- REST API for remote simulator control via HTTP
+- WebSocket API for real-time bidirectional communication
+- Multi-Core API for multi-processor simulation and analysis
+- Enhanced error handling and async support
+
+### Breaking Changes from v0.2.x
+- Some internal APIs have been refactored for better modularity
+- Feature flags are now required for advanced features (`debugger`, `visualization`, `web`, `multicore`)
+- WebSocket and REST APIs require async runtime (Tokio)
+
+### Backward Compatibility
+- Core simulation APIs remain compatible with v0.2.x
+- Existing programs and configurations should work without modification
+- Legacy visualization format is still supported alongside new formats
+
+Breaking changes between versions will be documented in the CHANGELOG.md file.

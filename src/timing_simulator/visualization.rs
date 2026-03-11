@@ -44,6 +44,12 @@ pub enum OutputFormat {
     JSON,
 }
 
+impl Default for PipelineVisualization {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl PipelineVisualization {
     pub fn new() -> Self {
         Self {
@@ -107,7 +113,7 @@ impl PipelineVisualization {
         }
 
         result.push_str(&stage_content);
-        result.push_str("\n");
+        result.push('\n');
 
         result.push_str("+-------+-------+-------+-------+-------+\n");
 
@@ -139,7 +145,7 @@ impl PipelineVisualization {
         // Each stage
         for stage in &pipeline.stages {
             let content = match &stage.instruction {
-                Some(instr) => format!("{}", self.format_instruction(instr)),
+                Some(instr) => self.format_instruction(instr).to_string(),
                 None => "".to_string(),
             };
 
@@ -206,9 +212,9 @@ impl PipelineVisualization {
             result.push_str("\n    }");
 
             if i < pipeline.stages.len() - 1 {
-                result.push_str(",");
+                result.push(',');
             }
-            result.push_str("\n");
+            result.push('\n');
         }
 
         result.push_str("  ],\n");
@@ -219,9 +225,9 @@ impl PipelineVisualization {
         for (i, hazard) in hazards.iter().enumerate() {
             result.push_str(&format!("    \"{}\"", hazard));
             if i < hazards.len() - 1 {
-                result.push_str(",");
+                result.push(',');
             }
-            result.push_str("\n");
+            result.push('\n');
         }
         result.push_str("  ]\n");
 

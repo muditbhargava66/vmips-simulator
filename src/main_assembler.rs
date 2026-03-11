@@ -30,15 +30,20 @@ use std::env;
 use std::fs::File;
 use std::io::{self, BufRead, Write};
 use vmips_rust::assembler::Assembler;
-use vmips_rust::utils::logger::{LogLevel, Logger};
+use vmips_rust::utils::logger::{init_logging, LogLevel};
 
 fn main() -> io::Result<()> {
     let args: Vec<String> = env::args().collect();
 
-    // Create logger
-    let log_file = "vmips_assembler.log";
-    let mut logger = Logger::new(Some(log_file), LogLevel::Debug);
-    logger.info("Starting VMIPS Rust Assembler");
+    // Only enable file logging if VMIPS_LOG env var is set or --log flag is passed
+    let enable_log = args.iter().any(|a| a == "--log") || env::var("VMIPS_LOG").is_ok();
+    let log_file = if enable_log {
+        Some("vmips_assembler.log")
+    } else {
+        None
+    };
+    init_logging(log_file, LogLevel::Debug);
+    log::info!("Starting VMIPS Rust Assembler");
 
     if args.len() < 2 {
         print_usage(&args[0]);

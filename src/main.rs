@@ -35,7 +35,15 @@ use vmips_rust::functional_simulator::simulator::Simulator as FunctionalSimulato
 use vmips_rust::timing_simulator::config::{BranchPredictorType, CacheConfig, PipelineConfig};
 use vmips_rust::timing_simulator::pipeline::PipelineStageStatus;
 use vmips_rust::timing_simulator::simulator::{ExecutionMode, Simulator as TimingSimulator};
-use vmips_rust::utils::logger::{LogLevel, Logger};
+use vmips_rust::utils::logger::{init_logging, LogLevel};
+
+// Conditional imports for new features
+#[cfg(feature = "debugger")]
+use vmips_rust::debugger::InteractiveDebugger;
+#[cfg(feature = "multicore")]
+use vmips_rust::multicore::{MultiCoreConfig, MultiCoreManager};
+#[cfg(feature = "web")]
+use vmips_rust::web::WebServer;
 
 #[derive(Parser)]
 #[command(name = "vmips_rust")]
@@ -62,13 +70,22 @@ enum Commands {
         #[arg(short, long, default_value = "info")]
         log_level: String,
 
-        /// Output log file
+        /// Output log file path (requires --log)
         #[arg(short, long)]
         output: Option<PathBuf>,
+
+        /// Enable file logging
+        #[arg(long)]
+        log: bool,
 
         /// Load as ELF binary instead of raw assembly
         #[arg(long)]
         elf: bool,
+
+        /// Enable interactive debugger
+        #[cfg(feature = "debugger")]
+        #[arg(long)]
+        debug: bool,
     },
     /// Run the timing simulator
     Timing {
@@ -84,9 +101,13 @@ enum Commands {
         #[arg(short, long, default_value = "info")]
         log_level: String,
 
-        /// Output log file
+        /// Output log file path (requires --log)
         #[arg(short, long)]
         output: Option<PathBuf>,
+
+        /// Enable file logging
+        #[arg(long)]
+        log: bool,
 
         /// Enable pipeline visualization
         #[arg(short, long)]
@@ -99,6 +120,57 @@ enum Commands {
         /// Load as ELF binary instead of raw assembly
         #[arg(long)]
         elf: bool,
+
+        /// Enable interactive debugger
+        #[cfg(feature = "debugger")]
+        #[arg(long)]
+        debug: bool,
+    },
+    /// Start web interface (requires web feature)
+    #[cfg(feature = "web")]
+    Web {
+        /// Web server port
+        #[arg(short, long, default_value = "8080")]
+        port: u16,
+
+        /// Web server host
+        #[arg(long, default_value = "127.0.0.1")]
+        host: String,
+
+        /// Log level (error, warn, info, debug)
+        #[arg(short, long, default_value = "info")]
+        log_level: String,
+    },
+    /// Run multi-core simulation (requires multicore feature)
+    #[cfg(feature = "multicore")]
+    MultiCore {
+        /// Number of cores
+        #[arg(short, long, default_value = "2")]
+        cores: usize,
+
+        /// Input assembly or ELF file
+        #[arg(short, long)]
+        input: Option<PathBuf>,
+
+        /// Memory size in bytes
+        #[arg(short, long, default_value = "8192")]
+        memory_size: usize,
+
+        /// Log level (error, warn, info, debug)
+        #[arg(short, long, default_value = "info")]
+        log_level: String,
+
+        /// Maximum cycles to simulate
+        #[arg(long, default_value = "1000")]
+        max_cycles: usize,
+
+        /// Load as ELF binary instead of raw assembly
+        #[arg(long)]
+        elf: bool,
+
+        /// Enable visualization
+        #[arg(short, long)]
+        visualize: bool,
     },
 }
 
@@ -187,8 +259,16 @@ fn run_functional_simulator(
     _entry_point: Option<u32>,
     input_file: Option<&PathBuf>,
     is_elf: bool,
+    #[cfg(feature = "debugger")] enable_debug: bool,
 ) {
     let mut simulator = FunctionalSimulator::new(memory_size);
+
+    #[cfg(feature = "debugger")]
+    let mut debugger = if enable_debug {
+        Some(InteractiveDebugger::new())
+    } else {
+        None
+    };
 
     // Handle ELF loading or regular program loading
     if is_elf {
@@ -274,8 +354,95 @@ fn run_functional_simulator(
 
     println!("Running functional simulator...");
 
-    // Run the functional simulator
-    simulator.run();
+    #[cfg(feature = "debugger")]
+    if let Some(ref mut debug) = debugger {
+        println!("Interactive debugger enabled. Use 'help' for commands.");
+        if let Err(e) = debug.start_session() {
+            eprintln!("Failed to start debug session: {}", e);
+        } else {
+            // Simple command loop for basic debugging
+            use std::io::{self, Write};
+            use vmips_rust::debugger::DebugCommand;
+
+            loop {
+                print!("(vmips-debug) ");
+                io::stdout().flush().unwrap();
+
+                let mut input = String::new();
+                if io::stdin().read_line(&mut input).is_ok() {
+                    let input = input.trim();
+                    if input.is_empty() {
+                        continue;
+                    }
+
+                    let command = match input {
+                        "help" | "h" => DebugCommand::ShowHelp,
+                        "quit" | "q" => DebugCommand::Quit,
+                        "continue" | "c" => DebugCommand::Continue,
+                        "step" | "s" => DebugCommand::Step { count: Some(1) },
+                        "registers" | "r" => DebugCommand::InspectRegisters,
+                        _ if input.starts_with("break ") => {
+                            if let Ok(addr) = u32::from_str_radix(&input[6..], 16) {
+                                DebugCommand::SetBreakpoint { address: addr }
+                            } else {
+                                println!("Invalid address format. Use hex format (e.g., 1000)");
+                                continue;
+                            }
+                        },
+                        _ => {
+                            println!(
+                                "Unknown command: {}. Type 'help' for available commands.",
+                                input
+                            );
+                            continue;
+                        },
+                    };
+
+                    let result = debug.execute_command(command);
+                    match result {
+                        vmips_rust::debugger::CommandResult::Success(msg) => {
+                            if !msg.is_empty() {
+                                println!("{}", msg);
+                            }
+                            if input == "quit"
+                                || input == "q"
+                                || input == "continue"
+                                || input == "c"
+                            {
+                                break;
+                            }
+                        },
+                        vmips_rust::debugger::CommandResult::Error(err) => {
+                            println!("Error: {}", err);
+                        },
+                        vmips_rust::debugger::CommandResult::NeedsInput(prompt) => {
+                            println!("{}", prompt);
+                        },
+                        vmips_rust::debugger::CommandResult::StateChanged {
+                            message,
+                            new_state,
+                        } => {
+                            println!("{} (state: {})", message, new_state);
+                        },
+                        vmips_rust::debugger::CommandResult::DataOutput { data_type, content } => {
+                            println!("[{}]\n{}", data_type, content);
+                        },
+                    }
+                } else {
+                    break;
+                }
+            }
+        }
+    } else {
+        // Run the functional simulator
+        simulator.run();
+    }
+
+    #[cfg(not(feature = "debugger"))]
+    {
+        // Run the functional simulator
+        simulator.run();
+    }
 
     // Display final state
     println!("\nSimulation completed.");
@@ -300,6 +467,7 @@ fn run_timing_simulator_with_options(
     entry_point: Option<u32>,
     input_file: Option<&PathBuf>,
     is_elf: bool,
+    #[cfg(feature = "debugger")] enable_debug: bool,
 ) {
     // Create pipeline configuration with builder pattern
     let pipeline_config = PipelineConfig::new(5)
@@ -320,6 +488,13 @@ fn run_timing_simulator_with_options(
         data_cache_config,
         memory_size,
     );
+
+    #[cfg(feature = "debugger")]
+    let mut debugger = if enable_debug {
+        Some(InteractiveDebugger::new())
+    } else {
+        None
+    };
 
     // Enable visualization based on CLI flag
     simulator.enable_visualization(visualize);
@@ -396,6 +571,17 @@ fn run_timing_simulator_with_options(
     println!("Address 0x0000: {:?}", simulator.memory.read_word(0));
 
     println!("Running timing simulator...");
+
+    #[cfg(feature = "debugger")]
+    if let Some(ref mut debug) = debugger {
+        println!("Interactive debugger enabled. Use 'help' for commands.");
+        println!(
+            "Note: Debugger integration with timing simulator provides limited functionality."
+        );
+        if let Err(e) = debug.start_session() {
+            eprintln!("Failed to start debug session: {}", e);
+        }
+    }
 
     // Use the provided max_cycles parameter
     let mut cycle_count = 0;
@@ -607,6 +793,101 @@ fn run_timing_simulator_with_options(
     display_memory_values(&simulator.memory);
 }
 
+// Start web server for browser-based interface
+#[cfg(feature = "web")]
+fn start_web_server(host: &str, port: u16) {
+    println!("Starting web server at http://{}:{}", host, port);
+
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    rt.block_on(async {
+        let web_server = WebServer::new(host.to_string(), port);
+        match web_server.start().await {
+            Ok(_) => println!("Web server started successfully"),
+            Err(e) => eprintln!("Failed to start web server: {}", e),
+        }
+    });
+}
+
+// Run multi-core simulation
+#[cfg(feature = "multicore")]
+fn run_multicore_simulation(
+    num_cores: usize,
+    program: &[u8],
+    memory_size: usize,
+    max_cycles: usize,
+    visualize: bool,
+) {
+    println!("Starting multi-core simulation with {} cores", num_cores);
+
+    let config = MultiCoreConfig {
+        num_cores,
+        shared_memory_size: memory_size,
+        ..MultiCoreConfig::default()
+    };
+
+    match MultiCoreManager::new(config) {
+        Ok(mut manager) => {
+            // Load program into first core only (simplified)
+            let mut instructions = Vec::new();
+            for chunk in program.chunks(4) {
+                if chunk.len() == 4 {
+                    let instruction = u32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]);
+                    instructions.push(instruction);
+                }
+            }
+
+            if let Err(e) = manager.load_program(0, &instructions) {
+                eprintln!("Failed to load program into core 0: {}", e);
+                return;
+            }
+
+            // Start simulation
+            if let Err(e) = manager.start_simulation() {
+                eprintln!("Failed to start multi-core simulation: {}", e);
+                return;
+            }
+
+            // Run simulation
+            let mut cycle = 0;
+            while cycle < max_cycles {
+                match manager.execute_cycle() {
+                    Ok(should_continue) => {
+                        if !should_continue {
+                            break;
+                        }
+                    },
+                    Err(e) => {
+                        eprintln!("Simulation error at cycle {}: {}", cycle, e);
+                        break;
+                    },
+                }
+
+                cycle += 1;
+
+                if visualize && (cycle % 100 == 0 || cycle < 10) {
+                    let stats = manager.get_statistics();
+                    println!(
+                        "Cycle {}: {} instructions, {} total cycles",
+                        cycle, stats.total_instructions, stats.total_cycles
+                    );
+                }
+            }
+
+            // Stop simulation and get results
+            match manager.stop_simulation() {
+                Ok(result) => {
+                    println!("Multi-core simulation completed in {:?}", result.duration);
+                    println!("Total instructions: {}", result.stats.total_instructions);
+                    println!("Total cycles: {}", result.stats.total_cycles);
+                    println!("Aggregate IPC: {:.2}", result.stats.aggregate_ipc);
+                },
+                Err(e) => eprintln!("Error stopping simulation: {}", e),
+            }
+        },
+        Err(e) => eprintln!("Failed to create multi-core manager: {}", e),
+    }
+}
+
 fn main() {
     let cli = Cli::parse();
 
@@ -616,7 +897,10 @@ fn main() {
             memory_size,
             log_level,
             output,
+            log,
             elf,
+            #[cfg(feature = "debugger")]
+            debug,
         } => {
             // Parse log level
             let parsed_log_level = match log_level.to_lowercase().as_str() {
@@ -627,14 +911,20 @@ fn main() {
                 _ => LogLevel::Info,
             };
 
-            // Create logger
-            let log_file = output
-                .as_ref()
-                .map(|p| p.to_string_lossy().to_string())
-                .or_else(|| Some("vmips_rust.log".to_string()));
+            // Initialize logging: file logging only when --log is passed
+            let log_file_path = if log {
+                Some(
+                    output
+                        .as_ref()
+                        .map(|p| p.to_string_lossy().to_string())
+                        .unwrap_or_else(|| "vmips_rust.log".to_string()),
+                )
+            } else {
+                None
+            };
 
-            let mut logger = Logger::new(log_file.as_deref(), parsed_log_level);
-            logger.info("Starting VMIPS Rust with functional simulator");
+            init_logging(log_file_path.as_deref(), parsed_log_level);
+            log::info!("Starting VMIPS Rust with functional simulator");
 
             // Load program from file or create test program
             match load_program(input.as_ref(), elf) {
@@ -645,16 +935,19 @@ fn main() {
                         entry_point,
                         input.as_ref(),
                         elf,
+                        #[cfg(feature = "debugger")]
+                        debug,
                     );
                 },
                 Err(e) => {
+                    log::error!("Failed to load program: {}", e);
                     eprintln!("Failed to load program: {}", e);
                     return;
                 },
             }
 
-            if let Some(log_file) = log_file {
-                println!("\nLog file created: {}", log_file);
+            if let Some(ref path) = log_file_path {
+                println!("\nLog file written to: {}", path);
             }
         },
         Commands::Timing {
@@ -662,9 +955,12 @@ fn main() {
             memory_size,
             log_level,
             output,
+            log,
             visualize,
             max_cycles,
             elf,
+            #[cfg(feature = "debugger")]
+            debug,
         } => {
             // Parse log level
             let parsed_log_level = match log_level.to_lowercase().as_str() {
@@ -675,14 +971,20 @@ fn main() {
                 _ => LogLevel::Info,
             };
 
-            // Create logger
-            let log_file = output
-                .as_ref()
-                .map(|p| p.to_string_lossy().to_string())
-                .or_else(|| Some("vmips_rust.log".to_string()));
+            // Initialize logging: file logging only when --log is passed
+            let log_file_path = if log {
+                Some(
+                    output
+                        .as_ref()
+                        .map(|p| p.to_string_lossy().to_string())
+                        .unwrap_or_else(|| "vmips_rust.log".to_string()),
+                )
+            } else {
+                None
+            };
 
-            let mut logger = Logger::new(log_file.as_deref(), parsed_log_level);
-            logger.info("Starting VMIPS Rust with timing simulator");
+            init_logging(log_file_path.as_deref(), parsed_log_level);
+            log::info!("Starting VMIPS Rust with timing simulator");
 
             // Load program from file or create test program
             match load_program(input.as_ref(), elf) {
@@ -695,16 +997,74 @@ fn main() {
                         entry_point,
                         input.as_ref(),
                         elf,
+                        #[cfg(feature = "debugger")]
+                        debug,
                     );
                 },
                 Err(e) => {
+                    log::error!("Failed to load program: {}", e);
                     eprintln!("Failed to load program: {}", e);
                     return;
                 },
             }
 
-            if let Some(log_file) = log_file {
-                println!("\nLog file created: {}", log_file);
+            if let Some(ref path) = log_file_path {
+                println!("\nLog file written to: {}", path);
+            }
+        },
+
+        #[cfg(feature = "web")]
+        Commands::Web {
+            port,
+            host,
+            log_level,
+        } => {
+            // Parse log level
+            let parsed_log_level = match log_level.to_lowercase().as_str() {
+                "error" => LogLevel::Error,
+                "warn" | "warning" => LogLevel::Warning,
+                "info" => LogLevel::Info,
+                "debug" => LogLevel::Debug,
+                _ => LogLevel::Info,
+            };
+
+            init_logging(Some("vmips_web.log"), parsed_log_level);
+            log::info!("Starting VMIPS Web Interface");
+
+            start_web_server(&host, port);
+        },
+
+        #[cfg(feature = "multicore")]
+        Commands::MultiCore {
+            cores,
+            input,
+            memory_size,
+            log_level,
+            max_cycles,
+            elf,
+            visualize,
+        } => {
+            // Parse log level
+            let parsed_log_level = match log_level.to_lowercase().as_str() {
+                "error" => LogLevel::Error,
+                "warn" | "warning" => LogLevel::Warning,
+                "info" => LogLevel::Info,
+                "debug" => LogLevel::Debug,
+                _ => LogLevel::Info,
+            };
+
+            init_logging(Some("vmips_multicore.log"), parsed_log_level);
+            log::info!("Starting VMIPS Multi-Core Simulation");
+
+            // Load program from file or create test program
+            match load_program(input.as_ref(), elf) {
+                Ok((program, _entry_point)) => {
+                    run_multicore_simulation(cores, &program, memory_size, max_cycles, visualize);
+                },
+                Err(e) => {
+                    eprintln!("Failed to load program: {}", e);
+                    return;
+                },
             }
         },
     }

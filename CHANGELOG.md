@@ -5,6 +5,52 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] - 2026-03-11
+
+### Fixed
+- **Logging system overhaul**: Replaced broken local `Logger` pattern with proper `log` + `env_logger` integration. Log messages now flow through the entire simulation lifecycle.
+- **Bubble sort detection**: Fixed `test_bubble_sort_detection` failure caused by `detect_insertion_pattern` double-pushing to the comparison deque.
+- **Clippy warnings**: Reduced from 91 to 6 via auto-fix and manual cleanup.
+
+### Changed
+- TODO stubs in `debugger/mod.rs`, `web/websocket.rs`, and `recursion_manager.rs` now emit `log::warn!` / `log::debug!` for runtime visibility.
+
+### Added
+- **`--log` CLI flag**: File logging is now opt-in. Without `--log`, no log files are created. Combine with `--output <path>` to choose the log file location.
+- **Advanced Algorithm Support**:
+  - **Nested Loop Manager**: Detection and optimization of up to 3 levels of nested loops.
+  - **Function Call Handler**: Stack frame allocation and parameter management for JAL/JALR.
+  - **Recursion Manager**: Stack-based recursion tracking with depth limits.
+  - **Complex Branching Handler**: Advanced branching analysis and optimization.
+- **Advanced Memory Management**:
+  - **Dynamic Array Manager**: Runtime size determination and bounds checking.
+  - **Pointer Arithmetic Engine**: Safe pointer operations with overflow detection.
+  - **Memory Pattern Optimizer**: Stride pattern analysis and cache efficiency optimization.
+  - **Advanced Stack Manager**: Automatic stack allocation and overflow prevention.
+- **Algorithm Pattern Recognition**:
+  - **Sorting Pattern Detector**: Detection of bubble sort and insertion sort.
+  - **Search Pattern Analyzer**: Linear and binary search optimization.
+  - **Math Operation Optimizer**: Matrix and vector operation optimization.
+  - **Data Structure Handler**: Array and linked structure manipulation analysis.
+- **Multi-Core Simulation**:
+  - **Core Manager**: Independent execution of multiple MIPS cores.
+  - **Memory Coherence**: MESI protocol implementation for cache consistency.
+  - **Interconnect**: Bus, Ring, Mesh, and Crossbar topologies.
+  - **Visualization**: Real-time multi-core state and communication monitoring.
+- **Web Interface**:
+  - **WebSocket API**: Real-time simulation state updates and control.
+  - **REST API**: Health checks and status monitoring.
+  - **Interactive UI**: Web-based control and visualization.
+- **Visualization**: Enhanced pipeline viewer with hazard detection (RAW, Control, Structural) and forwarding paths.
+- **Visualization**: Added Cache Miss Heatmap to identify memory access hotspots.
+- **Visualization**: Real-time branch prediction accuracy metrics.
+- **Web Interface**: Improved dashboard with new visualization capabilities.
+
+### Changed
+- **Architecture**: Integrated 12 new algorithm support components into the core simulator.
+- **Performance**: Optimized memory access patterns and instruction execution.
+- **Documentation**: Comprehensive API documentation and architecture guides.
+
 ## [0.2.2] - 2025-08-22
 
 ### Fixed
@@ -71,6 +117,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Comprehensive instruction type support in visualization
 - **Comprehensive Test Suite**: New `error_handling.rs` with 8 test cases
 - **Code Quality Improvements**: Fixed critical Clippy errors and warnings
+- **Interactive Web Dashboard**
 
 ### Enhanced
 - **Memory Safety**: Improved bounds checking and address validation

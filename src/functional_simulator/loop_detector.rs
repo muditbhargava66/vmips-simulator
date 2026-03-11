@@ -52,7 +52,7 @@ impl LoopDetector {
 
         // 2. Check for branch instructions that might be loop terminators
         // BEQ (0x04), BNE (0x05), BGTZ (0x07), BLEZ (0x06), etc.
-        if matches!(opcode, 0x04 | 0x05 | 0x06 | 0x07) {
+        if matches!(opcode, 0x04..=0x07) {
             let rs = (instruction >> 21) & 0x1F;
             let rt = (instruction >> 16) & 0x1F;
             let offset = (instruction & 0xFFFF) as i16;
@@ -112,7 +112,7 @@ impl LoopDetector {
         if taken {
             *entry = (*entry << 1) | 1;
         } else {
-            *entry = *entry << 1;
+            *entry <<= 1;
         }
         // Keep only last 8 bits of history
         *entry &= 0xFF;

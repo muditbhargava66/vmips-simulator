@@ -1,24 +1,3 @@
-// Copyright (c) 2024 Mudit Bhargava
-//
-// Permission is hereby granted, free of charge, to any person obtaining a copy
-// of this software and associated documentation files (the "Software"), to deal
-// in the Software without restriction, including without limitation the rights
-// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-// copies of the Software, and to permit persons to whom the Software is
-// furnished to do so, subject to the following conditions:
-//
-// The above copyright notice and this permission notice shall be included in all
-// copies or substantial portions of the Software.
-//
-// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-// SOFTWARE.
-//
-
 // pipeline.rs
 //
 // This file contains the implementation of the MIPS in-order pipeline.
@@ -82,6 +61,7 @@ pub struct PipelineStage {
     pub data: Option<u32>,
     pub target_register: Option<u32>,
     pub memory_address: Option<u32>,
+    pub stall_reason: Option<String>,
 }
 
 impl PipelineStage {
@@ -96,6 +76,7 @@ impl PipelineStage {
             data: None,
             target_register: None,
             memory_address: None,
+            stall_reason: None,
         }
     }
 
@@ -117,6 +98,7 @@ impl PipelineStage {
         self.data = None;
         self.target_register = None;
         self.memory_address = None;
+        self.stall_reason = None;
     }
 
     pub fn start_instruction(&mut self, instruction: Instruction, pc: u32) {
@@ -135,13 +117,15 @@ impl PipelineStage {
         }
     }
 
-    pub fn stall(&mut self) {
+    pub fn stall(&mut self, reason: String) {
         self.status = PipelineStageStatus::Stalled;
+        self.stall_reason = Some(reason);
     }
 
     pub fn unstall(&mut self) {
         if self.status == PipelineStageStatus::Stalled {
             self.status = PipelineStageStatus::Busy;
+            self.stall_reason = None;
         }
     }
 
@@ -179,7 +163,7 @@ impl Pipeline {
         memory: Memory,
     ) -> Self {
         // Create pipeline stages
-        let stage_types = vec![
+        let stage_types = [
             PipelineStageType::Fetch,
             PipelineStageType::Decode,
             PipelineStageType::Execute,
@@ -261,8 +245,7 @@ impl Pipeline {
             }
         }
 
-        let total_cycles = self.cycle_count - start_cycle;
-        total_cycles
+        self.cycle_count - start_cycle
     }
 
     pub fn tick(&mut self) {
@@ -378,16 +361,14 @@ impl Pipeline {
             match hazard_type {
                 HazardType::RAW => {
                     // Try forwarding first
-                    if self.forwarding_enabled {
-                        if self.try_forwarding(stage_idx) {
-                            // Forwarding successful, no need to stall
-                            self.forwarding_used += 1;
-                            continue;
-                        }
+                    if self.forwarding_enabled && self.try_forwarding(stage_idx) {
+                        // Forwarding successful, no need to stall
+                        self.forwarding_used += 1;
+                        continue;
                     }
 
                     // Forwarding failed or disabled, need to stall
-                    self.stall_pipeline(stage_idx);
+                    self.stall_pipeline(stage_idx, "Data Hazard (RAW)".to_string());
                     self.data_hazard_stalls += 1;
 
                     // Update hazard statistics
@@ -400,7 +381,12 @@ impl Pipeline {
                 },
                 HazardType::WAR | HazardType::WAW => {
                     // Stall the pipeline
-                    self.stall_pipeline(stage_idx);
+                    let reason = if hazard_type == HazardType::WAR {
+                        "Data Hazard (WAR)"
+                    } else {
+                        "Data Hazard (WAW)"
+                    };
+                    self.stall_pipeline(stage_idx, reason.to_string());
                     self.data_hazard_stalls += 1;
 
                     // Update hazard statistics
@@ -432,7 +418,7 @@ impl Pipeline {
                 },
                 HazardType::Structural => {
                     // Stall the pipeline
-                    self.stall_pipeline(stage_idx);
+                    self.stall_pipeline(stage_idx, "Structural Hazard".to_string());
                     self.structural_hazard_stalls += 1;
 
                     // Update hazard statistics
@@ -510,10 +496,10 @@ impl Pipeline {
         false
     }
 
-    fn stall_pipeline(&mut self, from_stage: usize) {
+    fn stall_pipeline(&mut self, from_stage: usize, reason: String) {
         // Stall this stage and all earlier stages
         for i in 0..=from_stage {
-            self.stages[i].stall();
+            self.stages[i].stall(reason.clone());
         }
 
         self.stall_cycles += 1;
@@ -577,7 +563,7 @@ impl Pipeline {
     pub fn print_statistics(&self) -> String {
         let mut stats = String::new();
 
-        stats.push_str(&format!("Pipeline Statistics:\n"));
+        stats.push_str("Pipeline Statistics:\n");
         stats.push_str(&format!(
             "  Total Instructions: {}\n",
             self.instruction_count
@@ -625,13 +611,13 @@ impl Pipeline {
         ));
         stats.push_str(&format!("  Memory Accesses: {}\n", self.memory_accesses));
 
-        stats.push_str(&format!("\nHazard Statistics:\n"));
+        stats.push_str("\nHazard Statistics:\n");
         for &(hazard_type, count) in &self.hazard_stats {
             stats.push_str(&format!("  {:?}: {}\n", hazard_type, count));
         }
 
         // Add cache hierarchy statistics
-        stats.push_str("\n");
+        stats.push('\n');
         stats.push_str(&self.cache_hierarchy.print_stats());
 
         stats

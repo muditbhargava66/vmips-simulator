@@ -1,7 +1,7 @@
 # Cargo.toml
 [package]
 name = "vmips_rust"
-version = "0.2.2"
+version = "0.3.0"
 authors = ["Mudit Bhargava <muditbhargava66@gmail.com>"]
 edition = "2021"
 description = "A MIPS processor simulator written in Rust with functional and timing simulation capabilities"
@@ -22,6 +22,15 @@ colored = "2.0.4"
 clap = { version = "4.4.0", features = ["derive"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
+# New dependencies for v0.3.0 enhanced features
+tokio = { version = "1.35", features = ["full"], optional = true }
+warp = { version = "0.3", optional = true }
+tungstenite = { version = "0.21", optional = true }
+tokio-tungstenite = { version = "0.21", optional = true }
+futures-util = { version = "0.3", optional = true }
+uuid = { version = "1.6", features = ["v4", "serde"] }
+thiserror = "1.0"
+anyhow = "1.0"
 
 [lib]
 name = "vmips_rust"
@@ -54,8 +63,30 @@ opt-level = 0
 debug = true
 
 [features]
+default = []
 bin = []  # Feature for building the assembler as a binary
 no_clone = []  # Feature to control Clone implementation for Memory
+web = ["tokio", "warp", "tungstenite", "tokio-tungstenite", "futures-util"]  # Web interface features
+debugger = []  # Interactive debugger features
+visualization = []  # Enhanced visualization features
+multicore = []  # Multi-core simulation features
+
+# v0.3.0 Algorithm Support Features
+algorithm-support = ["nested-loops", "function-calls", "recursion", "complex-branching", "memory-management", "pattern-recognition"]
+nested-loops = []  # Nested loop optimization (up to 3 levels)
+function-calls = []  # Enhanced function call support with stack management
+recursion = []  # Recursive algorithm support with depth monitoring
+complex-branching = []  # Complex branching patterns and optimization
+memory-management = ["dynamic-arrays", "pointer-arithmetic", "memory-patterns", "advanced-stack"]
+dynamic-arrays = []  # Dynamic array management with bounds checking
+pointer-arithmetic = []  # Safe pointer operations with overflow detection
+memory-patterns = []  # Memory access pattern optimization
+advanced-stack = []  # Advanced stack management and allocation
+pattern-recognition = ["sorting-patterns", "search-patterns", "math-operations", "data-structures"]
+sorting-patterns = []  # Sorting algorithm detection and optimization
+search-patterns = []  # Search algorithm pattern recognition
+math-operations = []  # Mathematical operation optimization
+data-structures = []  # Data structure operation analysis
 
 [[bench]]
 name = "simulator_benchmarks"

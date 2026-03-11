@@ -176,6 +176,12 @@ pub struct CacheStatistics {
     pub total_access_time: u128, // in nanoseconds
 }
 
+impl Default for CacheStatistics {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl CacheStatistics {
     pub fn new() -> Self {
         Self {
@@ -235,7 +241,7 @@ impl CacheStatistics {
     pub fn print_statistics(&self) -> String {
         let mut result = String::new();
 
-        result.push_str(&format!("Cache Statistics:\n"));
+        result.push_str("Cache Statistics:\n");
         result.push_str(&format!("  Accesses: {}\n", self.accesses));
         result.push_str(&format!("  Hits: {}\n", self.hits));
         result.push_str(&format!("  Misses: {}\n", self.misses));
@@ -305,7 +311,7 @@ impl Cache {
             sets.push(CacheSet::new(
                 config.associativity,
                 config.block_size,
-                config.replacement_policy.clone(),
+                config.replacement_policy,
             ));
         }
 
